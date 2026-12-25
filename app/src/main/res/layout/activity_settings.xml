@@ -106,6 +106,36 @@
                     android:layout_height="wrap_content"
                     android:contentDescription="@string/settings_full_keyboard_title" />
             </LinearLayout>
+            <View style="@style/SettingsDivider" />
+            <LinearLayout style="@style/SettingsSwitchRow">
+                <LinearLayout style="@style/SettingsSwitchCopy">
+                    <TextView style="@style/SettingsSwitchTitle" android:text="@string/settings_rime_pinyin_title" />
+                    <TextView style="@style/SettingsSwitchDescription" android:text="@string/settings_rime_pinyin_description" />
+                </LinearLayout>
+                <Switch
+                    android:id="@+id/switchRimePinyin"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/settings_rime_pinyin_title" />
+            </LinearLayout>
+            <View style="@style/SettingsDivider" />
+            <LinearLayout style="@style/SettingsSwitchRow">
+                <LinearLayout style="@style/SettingsSwitchCopy">
+                    <TextView style="@style/SettingsSwitchTitle" android:text="@string/settings_pinyin_learning_title" />
+                    <TextView style="@style/SettingsSwitchDescription" android:text="@string/settings_pinyin_learning_description" />
+                </LinearLayout>
+                <Switch
+                    android:id="@+id/switchPinyinLearning"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:contentDescription="@string/settings_pinyin_learning_title" />
+            </LinearLayout>
+            <View style="@style/SettingsDivider" />
+            <Button
+                android:id="@+id/btnClearPinyinLearning"
+                style="@style/SettingsActionButton"
+                android:layout_marginBottom="0dp"
+                android:text="@string/settings_clear_pinyin_learning" />
         </LinearLayout>
 
         <TextView style="@style/SettingsSection" android:text="@string/settings_asr_section" />
@@ -273,11 +303,20 @@
                 android:text="@string/settings_edit_hotwords"
                 android:drawableStart="@drawable/ic_material_terminal_24" />
             <Button
+                android:id="@+id/btnEditCliHotwords"
+                style="@style/SettingsActionButton"
+                android:text="@string/settings_edit_cli_hotwords"
+                android:drawableStart="@drawable/ic_tabler_terminal_2_24" />
+            <Button
                 android:id="@+id/btnOpenBackup"
                 style="@style/SettingsActionButton"
-                android:layout_marginBottom="0dp"
                 android:text="@string/settings_open_backup"
                 android:drawableStart="@drawable/ic_material_save_24" />
+            <Button
+                android:id="@+id/btnThirdPartyLicenses"
+                style="@style/SettingsActionButton"
+                android:layout_marginBottom="0dp"
+                android:text="@string/settings_third_party_licenses" />
         </LinearLayout>
 
         <TextView style="@style/SettingsSection" android:text="@string/settings_update_section" />

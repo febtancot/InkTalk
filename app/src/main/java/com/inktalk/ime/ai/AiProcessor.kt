@@ -37,7 +37,7 @@ object AiProcessor {
 
     private val main = Handler(Looper.getMainLooper())
 
-    fun process(context: Context, mode: Mode, text: String, callback: Callback): Call {
+    fun process(context: Context, mode: Mode, text: String, callback: Callback): Call? {
         return processMessages(
             context = context,
             messages = JSONArray().put(
@@ -51,7 +51,7 @@ object AiProcessor {
         context: Context,
         prompt: InstructionPrompt,
         callback: Callback,
-    ): Call = processMessages(
+    ): Call? = processMessages(
         context = context,
         messages = JSONArray()
             .put(JSONObject().put("role", "system").put("content", prompt.systemMessage))
@@ -63,7 +63,7 @@ object AiProcessor {
         context: Context,
         messages: JSONArray,
         callback: Callback,
-    ): Call {
+    ): Call? {
         val baseUrl = Prefs.get(context, Prefs.KEY_AI_BASE_URL).trimEnd('/')
         val apiKey = Prefs.get(context, Prefs.KEY_AI_API_KEY)
         val model = Prefs.get(context, Prefs.KEY_AI_MODEL)
@@ -83,11 +83,16 @@ object AiProcessor {
         val body = payload.toString()
             .toRequestBody("application/json; charset=utf-8".toMediaType())
 
-        val request = Request.Builder()
-            .url(baseUrl + "/chat/completions")
-            .header("Authorization", "Bearer " + apiKey)
-            .post(body)
-            .build()
+        val request = try {
+            Request.Builder()
+                .url(AiEndpoint.completionsUrl(baseUrl))
+                .header("Authorization", "Bearer " + apiKey)
+                .post(body)
+                .build()
+        } catch (_: IllegalArgumentException) {
+            main.post { callback.onError("AI 配置无效：请检查 Base URL 和 API Key 格式") }
+            return null
+        }
 
         val call = client.newCall(request)
         call.enqueue(object : okhttp3.Callback {

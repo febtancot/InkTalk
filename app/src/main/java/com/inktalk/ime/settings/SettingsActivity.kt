@@ -28,6 +28,7 @@ import com.inktalk.ime.asr.AsrStartConfirmation
 import com.inktalk.ime.asr.SaucProtocol
 import com.inktalk.ime.asr.SpeechInputMode
 import com.inktalk.ime.asr.VolcAsrClient
+import com.inktalk.ime.keyboard.PinyinLearningStore
 import com.inktalk.ime.update.UpdateManager
 import okhttp3.Call
 import java.util.concurrent.atomic.AtomicBoolean
@@ -76,12 +77,22 @@ class SettingsActivity : Activity() {
                 REQ_EDIT_HOTWORDS,
             )
         }
+        findViewById<Button>(R.id.btnEditCliHotwords).setSystemHapticClick {
+            savePrefs()
+            startActivityForResult(
+                Intent(this, CliHotwordSettingsActivity::class.java),
+                REQ_EDIT_CLI_HOTWORDS,
+            )
+        }
         findViewById<Button>(R.id.btnOpenBackup).setSystemHapticClick {
             savePrefs()
             startActivityForResult(
                 Intent(this, BackupSettingsActivity::class.java),
                 REQ_BACKUP_SETTINGS,
             )
+        }
+        findViewById<Button>(R.id.btnThirdPartyLicenses).setSystemHapticClick {
+            startActivity(Intent(this, ThirdPartyLicensesActivity::class.java))
         }
         findViewById<Button>(R.id.btnCheckUpdate).setSystemHapticClick { checkForUpdate() }
         loadPrefs()
@@ -91,6 +102,24 @@ class SettingsActivity : Activity() {
         }
         findViewById<Switch>(R.id.switchFullKeyboard).setOnCheckedChangeListener { _, enabled ->
             Prefs.putBool(this, Prefs.KEY_ENABLE_FULL_KEYBOARD, enabled)
+        }
+        findViewById<Switch>(R.id.switchRimePinyin).setOnCheckedChangeListener { _, enabled ->
+            Prefs.putBool(this, Prefs.KEY_ENABLE_RIME_PINYIN, enabled)
+        }
+        findViewById<Switch>(R.id.switchPinyinLearning).setOnCheckedChangeListener { _, enabled ->
+            Prefs.putBool(this, Prefs.KEY_ENABLE_PINYIN_LEARNING, enabled)
+        }
+        findViewById<Button>(R.id.btnClearPinyinLearning).setSystemHapticClick {
+            PinyinLearningStore.get(this).clear { success ->
+                main.post {
+                    showStatus(
+                        getString(
+                            if (success) R.string.settings_pinyin_learning_cleared
+                            else R.string.settings_pinyin_learning_clear_failed,
+                        ),
+                    )
+                }
+            }
         }
 
         findViewById<View>(R.id.btnSave).setSystemHapticClick {
@@ -168,6 +197,7 @@ class SettingsActivity : Activity() {
         if (resultCode != RESULT_OK) return
         when (requestCode) {
             REQ_EDIT_HOTWORDS -> showStatus(getString(R.string.hotwords_saved))
+            REQ_EDIT_CLI_HOTWORDS -> showStatus(getString(R.string.cli_hotwords_saved))
             REQ_BACKUP_SETTINGS -> {
                 loadPrefs()
                 showStatus(getString(R.string.settings_import_applied))
@@ -218,6 +248,10 @@ class SettingsActivity : Activity() {
             Prefs.getBool(this, Prefs.KEY_EXTREME_HEIGHT_MODE, false)
         findViewById<Switch>(R.id.switchFullKeyboard).isChecked =
             Prefs.getBool(this, Prefs.KEY_ENABLE_FULL_KEYBOARD, false)
+        findViewById<Switch>(R.id.switchRimePinyin).isChecked =
+            Prefs.getBool(this, Prefs.KEY_ENABLE_RIME_PINYIN, false)
+        findViewById<Switch>(R.id.switchPinyinLearning).isChecked =
+            Prefs.getBool(this, Prefs.KEY_ENABLE_PINYIN_LEARNING, true)
         findViewById<EditText>(R.id.editAiBaseUrl).setText(
             Prefs.get(this, Prefs.KEY_AI_BASE_URL, Prefs.DEFAULT_AI_BASE_URL)
         )
@@ -247,6 +281,16 @@ class SettingsActivity : Activity() {
             this,
             Prefs.KEY_ENABLE_FULL_KEYBOARD,
             findViewById<Switch>(R.id.switchFullKeyboard).isChecked,
+        )
+        Prefs.putBool(
+            this,
+            Prefs.KEY_ENABLE_RIME_PINYIN,
+            findViewById<Switch>(R.id.switchRimePinyin).isChecked,
+        )
+        Prefs.putBool(
+            this,
+            Prefs.KEY_ENABLE_PINYIN_LEARNING,
+            findViewById<Switch>(R.id.switchPinyinLearning).isChecked,
         )
         val idx = findViewById<Spinner>(R.id.spinnerResource).selectedItemPosition
         Prefs.put(this, Prefs.KEY_RESOURCE_ID, Prefs.RESOURCE_IDS[idx.coerceIn(0, 3)])
@@ -383,6 +427,7 @@ class SettingsActivity : Activity() {
         private const val REQ_MIC = 42
         private const val REQ_EDIT_HOTWORDS = 43
         private const val REQ_BACKUP_SETTINGS = 44
+        private const val REQ_EDIT_CLI_HOTWORDS = 45
         private const val SPEECH_CONSOLE_URL =
             "https://console.volcengine.com/speech/new/overview?projectName=default"
     }

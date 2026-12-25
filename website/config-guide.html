@@ -144,10 +144,10 @@
   <div class="wrap">
     <div class="kicker">配置指南</div>
     <h1>inktalk API 配置与获取指南</h1>
-    <p class="lead">语音识别、AI 文本处理与手写识别分别使用不同服务与凭据，本页按服务逐一说明开通、获取与填写方式，以及常见错误的排查方向。</p>
+    <p class="lead">语音识别、AI 文本处理与手写识别分别使用不同服务与凭据，本页按服务逐一说明开通、获取与填写方式，以及常见错误的排查方向。全键盘拼音候选随 APK 提供，不需要额外服务或 API Key。</p>
     <div class="meta-row">
-      <span>适用版本：inktalk 0.5.6</span>
-      <span>更新日期：2026 年 8 月 21 日</span>
+      <span>适用版本：inktalk 0.5.9</span>
+      <span>更新日期：2026 年 9 月 7 日</span>
       <span>适用对象：配置与维护人员</span>
     </div>
 
@@ -183,6 +183,7 @@
           <tr><td>语音输入</td><td>必需</td><td>火山引擎豆包流式语音识别</td><td>API Key，或旧版 App ID 与 Access Token；资源 ID</td></tr>
           <tr><td>总结、翻译、整理、自由语音指令</td><td>可选</td><td>任意兼容 OpenAI Chat Completions 的模型服务</td><td>Base URL、API Key、模型 ID</td></tr>
           <tr><td>中文和英文手写识别</td><td>可选</td><td>Google ML Kit Digital Ink Recognition</td><td>不需要 API Key；首次使用时下载语言模型</td></tr>
+          <tr><td>全键盘中文拼音候选</td><td>可选</td><td>随 APK 提供的本地拼音词典</td><td>不需要 API Key，也不需要额外下载</td></tr>
         </tbody>
       </table>
     </div>
@@ -404,6 +405,7 @@
       <table>
         <thead><tr><th>现象</th><th>常见原因</th><th>处理方式</th></tr></thead>
         <tbody>
+          <tr><td>AI 配置无效</td><td>Base URL 缺少协议、包含查询参数，或凭据格式无效</td><td>填写包含 https:// 的 API 根路径；不附加 /chat/completions、查询参数或片段</td></tr>
           <tr><td>HTTP 401</td><td>API Key 错误；Key 与地域或 Base URL 不匹配</td><td>重新复制 Key，并核对地域、业务空间和计费方案</td></tr>
           <tr><td>HTTP 403</td><td>模型未授权；账号无权限；余额或服务状态异常</td><td>在提供方控制台开通模型并检查权限</td></tr>
           <tr><td>HTTP 404</td><td>Base URL 多填或少填版本路径；模型 ID 不存在</td><td>Base URL 不要包含 <code>/chat/completions</code>，重新复制模型 ID</td></tr>

@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "versionCode": 13,
-  "versionName": "0.5.6",
-  "apkUrl": "https://pub-f7277fb77b4246769bf8ad8e93fb834d.r2.dev/InkTalk-0.5.6-release.apk",
-  "sha256": "6d9c9333be4591ae7e0e882c882e8aa088cd0a9593709601e866b9900a82b119",
-  "releaseNotes": "内屏横屏极限模式新增左右手单排布局，工具栏、麦克风和设置按钮可整体切换侧边；内屏竖屏恢复外屏式布局；手机按实际按钮宽度判断顶部迁移，避免功能区重叠。"
+  "versionCode": 16,
+  "versionName": "0.5.9",
+  "apkUrl": "https://pub-f7277fb77b4246769bf8ad8e93fb834d.r2.dev/InkTalk-0.5.9-release.apk",
+  "sha256": "99232305660cb7bf10c8c33111dbe7728f9bab5e7d96532b059f1f532a60d415",
+  "releaseNotes": "窄屏默认显示 CLI 和整理，翻译、润色收进「更多」；宽屏完整显示左上角功能。修复开启语音命令模式后底部按钮被挤出屏幕，以及取消后布局未恢复的问题。"
 }

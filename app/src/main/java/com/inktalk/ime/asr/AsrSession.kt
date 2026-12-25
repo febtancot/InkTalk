@@ -50,6 +50,7 @@ class AsrSession(
     private var inputMode = SpeechInputMode.CHINESE
     private var englishRecognitionStrategy = EnglishRecognitionStrategy.REALTIME_BILINGUAL
     private var usesLanguageSpecificEndpoint = false
+    private var requestOptions: AsrRequestOptions? = null
     private val startAckTimeout = Runnable {
         if (state == State.STARTING) failSession("识别服务未确认开始请求，请重试")
     }
@@ -57,7 +58,10 @@ class AsrSession(
         if (state == State.FINISHING) failSession("未收到最终识别结果，请重试")
     }
 
-    fun start(mode: SpeechInputMode = SpeechInputMode.CHINESE) {
+    fun start(
+        mode: SpeechInputMode = SpeechInputMode.CHINESE,
+        domainProfile: AsrDomainProfile = AsrDomainProfile.General,
+    ) {
         if (state != State.IDLE) return
         englishRecognitionStrategy = EnglishRecognitionStrategy.fromPreference(
             Prefs.get(
@@ -68,6 +72,7 @@ class AsrSession(
         )
         inputMode = mode.normalizedFor(englishRecognitionStrategy)
         usesLanguageSpecificEndpoint = mode.usesLanguageSpecificEndpoint(englishRecognitionStrategy)
+        requestOptions = AsrDomainProfileResolver.resolve(context, domainProfile)
         setState(State.CONNECTING)
         terminalEvent.set(false)
         committedKeys.clear()
@@ -92,7 +97,10 @@ class AsrSession(
         if (state == State.IDLE || state == State.FINISHING) return
         if (state == State.CONNECTING || state == State.STARTING) { teardown(); return }
         setState(State.FINISHING)
-        capturer.stop()
+        if (!capturer.stop()) {
+            failSession("录音未能及时停止，请重试")
+            return
+        }
         val sent = try { client.sendAudio(ByteArray(0), last = true) } catch (_: Throwable) { false }
         if (!sent) {
             failSession("结束音频发送失败，请检查网络后重试")
@@ -107,6 +115,7 @@ class AsrSession(
         main.removeCallbacks(finalResultTimeout)
         capturer.stop()
         client.destroy()
+        requestOptions = null
         state = State.IDLE
     }
 
@@ -121,6 +130,10 @@ class AsrSession(
             inputMode = inputMode,
             englishRecognitionStrategy = englishRecognitionStrategy,
             usesLanguageSpecificEndpoint = usesLanguageSpecificEndpoint,
+            options = requestOptions ?: AsrDomainProfileResolver.resolve(
+                context,
+                AsrDomainProfile.General,
+            ),
         )
     }
 
@@ -130,36 +143,29 @@ class AsrSession(
                 failSession("识别服务在开始确认时提前结束会话")
                 return
             }
-            main.post { beginStreaming() }
+            // 首个成功响应通常只确认开始请求，但短命令也可能已经携带识别内容。
+            // 切到流式状态后继续处理同一响应，避免丢失最早的一段实时文本。
+            main.post {
+                beginStreaming()
+                if (state == State.STREAMING || state == State.FINISHING) {
+                    handleRecognitionResponse(msg)
+                }
+            }
             return
         }
         if (state != State.STREAMING && state != State.FINISHING) return
-        val result = msg.json.optJSONObject("result")
-        val utterances = result?.optJSONArray("utterances")
+        handleRecognitionResponse(msg)
+    }
 
-        val interimSb = StringBuilder()
-        if (utterances != null) {
-            for (i in 0 until utterances.length()) {
-                val u = utterances.optJSONObject(i) ?: continue
-                val text = u.optString("text", "")
-                if (text.isEmpty()) continue
-                val definite = u.optBoolean("definite", false)
-                if (definite) {
-                    val key = u.optLong("start_time").toString() + "-" +
-                        u.optLong("end_time").toString() + "-" + text
-                    if (committedKeys.add(key)) {
-                        main.post { listener.onCommitted(text) }
-                    }
-                } else {
-                    interimSb.append(text)
-                }
+    private fun handleRecognitionResponse(msg: SaucProtocol.ServerMessage.Response) {
+        val update = AsrRecognitionUpdateParser.parse(msg.json)
+        update.committed.forEach { segment ->
+            if (committedKeys.add(segment.key)) {
+                main.post { listener.onCommitted(segment.text) }
             }
-        } else if (result != null) {
-            // 未返回 utterances 时退化为整体文本作为增量
-            interimSb.append(result.optString("text", ""))
         }
 
-        val interim = interimSb.toString()
+        val interim = update.interim
         if (interim != lastInterim) {
             lastInterim = interim
             val t = interim
@@ -177,7 +183,7 @@ class AsrSession(
         audioStartAt = System.currentTimeMillis()
         capturer.start(object : AudioCapturer.Listener {
             override fun onChunk(pcm: ByteArray) {
-                if (state != State.STREAMING) return
+                if (terminalEvent.get() || (state != State.STREAMING && state != State.FINISHING)) return
                 val sent = try { client.sendAudio(pcm) } catch (_: Throwable) { false }
                 if (!sent) {
                     failSession("音频发送失败，请检查网络后重试")
@@ -238,6 +244,7 @@ class AsrSession(
     private fun teardown() {
         capturer.stop()
         client.close()
+        requestOptions = null
         main.removeCallbacks(startAckTimeout)
         main.removeCallbacks(finalResultTimeout)
         setState(State.IDLE)

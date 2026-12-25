@@ -4,96 +4,142 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import kotlin.concurrent.thread
+import java.util.concurrent.atomic.AtomicBoolean
 
-/**
- * 麦克风采集：16 kHz / 单声道 / PCM 16bit，按 200 ms 分片回调（官方建议单包 100~200 ms）。
- */
-class AudioCapturer(
-    private val sampleRate: Int = 16000,
-    private val chunkMs: Int = 200,
+/** Device boundary permits deterministic failure and stop/drain tests without a microphone. */
+internal interface AudioCaptureDevice {
+    fun start()
+    fun read(buffer: ByteArray, offset: Int, count: Int): Int
+    fun stop()
+    fun release()
+}
+
+/** 16 kHz mono PCM16, normally delivered in 200 ms chunks. */
+class AudioCapturer internal constructor(
+    private val createDevice: () -> AudioCaptureDevice,
+    val chunkBytes: Int,
 ) {
+    constructor(sampleRate: Int = 16000, chunkMs: Int = 200) : this(
+        { AndroidCaptureDevice(sampleRate, sampleRate * 2 * chunkMs / 1000) },
+        sampleRate * 2 * chunkMs / 1000,
+    )
+
     interface Listener {
-        /** 一片 PCM 数据（小端 s16le）。 */
         fun onChunk(pcm: ByteArray)
-        /** 当前音量 0~100，用于波形展示。 */
         fun onLevel(level: Int)
         fun onError(message: String)
     }
 
-    private var recorder: AudioRecord? = null
-    private var running = false
-    private var worker: Thread? = null
+    private class CaptureRun(val device: AudioCaptureDevice) {
+        val running = AtomicBoolean(true)
+        lateinit var worker: Thread
+    }
 
-    val chunkBytes: Int get() = sampleRate * 2 * chunkMs / 1000
+    @Volatile private var active: CaptureRun? = null
 
-    @SuppressLint("MissingPermission")
+    @Synchronized
     fun start(listener: Listener) {
-        if (running) return
-        val minBuf = AudioRecord.getMinBufferSize(
-            sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT
-        )
-        val rec = try {
-            AudioRecord(
-                MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                sampleRate,
-                AudioFormat.CHANNEL_IN_MONO,
-                AudioFormat.ENCODING_PCM_16BIT,
-                maxOf(minBuf, chunkBytes * 4),
-            )
-        } catch (t: Throwable) {
-            listener.onError("无法初始化录音：" + t.message)
+        if (active != null) return
+        val device = try {
+            createDevice()
+        } catch (error: Exception) {
+            listener.onError("无法初始化录音：${error.message}")
             return
         }
-        if (rec.state != AudioRecord.STATE_INITIALIZED) {
-            listener.onError("录音初始化失败（state=" + rec.state + "）")
-            rec.release()
-            return
-        }
-        recorder = rec
-        running = true
-        worker = thread(name = "inktalk-audio", isDaemon = true) {
-            val buf = ByteArray(chunkBytes)
-            try {
-                rec.startRecording()
-            } catch (t: Throwable) {
-                listener.onError("无法开始录音：" + t.message)
-                running = false
-                return@thread
-            }
-            while (running) {
-                var off = 0
-                while (off < buf.size && running) {
-                    val n = rec.read(buf, off, buf.size - off)
-                    if (n <= 0) break
-                    off += n
-                }
-                if (off > 0) {
-                    listener.onChunk(if (off == buf.size) buf.copyOf() else buf.copyOf(off))
-                    listener.onLevel(computeLevel(buf, off))
-                }
-            }
-            try { rec.stop() } catch (_: Throwable) {}
-            rec.release()
-        }
+        val run = CaptureRun(device)
+        run.worker = Thread({ capture(run, listener) }, "inktalk-audio").apply { isDaemon = true }
+        active = run
+        run.worker.start()
     }
 
-    fun stop() {
-        running = false
-        worker?.join(1500)
-        worker = null
-        recorder = null
+    private fun capture(run: CaptureRun, listener: Listener) {
+        var failure: Exception? = null
+        try {
+            run.device.start()
+            val buffer = ByteArray(chunkBytes)
+            var emptyReads = 0
+            while (run.running.get()) {
+                var offset = 0
+                while (offset < buffer.size && run.running.get()) {
+                    val count = run.device.read(buffer, offset, buffer.size - offset)
+                    if (count < 0) {
+                        if (run.running.get()) error("录音读取失败（code=$count）")
+                        break
+                    }
+                    if (count == 0) {
+                        if (++emptyReads >= 20) error("录音未返回音频数据")
+                        Thread.sleep(5)
+                        continue
+                    }
+                    emptyReads = 0
+                    offset += count
+                }
+                // A stop requested during read must still deliver the bytes already captured.
+                if (offset > 0) {
+                    listener.onChunk(buffer.copyOf(offset))
+                    listener.onLevel(computeLevel(buffer, offset))
+                }
+            }
+        } catch (error: Exception) {
+            failure = error
+        } finally {
+            run.running.set(false)
+            runCatching { run.device.stop() }
+            runCatching { run.device.release() }
+            synchronized(this) { if (active === run) active = null }
+        }
+        failure?.let { listener.onError("录音失败：${it.message}") }
     }
 
-    private fun computeLevel(buf: ByteArray, len: Int): Int {
+    /** Returns true only after the final captured chunk has been delivered and resources released. */
+    fun stop(): Boolean {
+        val run = active ?: return true
+        run.running.set(false)
+        if (Thread.currentThread() === run.worker) return false
+        run.worker.join(1500)
+        if (run.worker.isAlive) {
+            // A broken device must not be allowed to send audio after the protocol's final frame.
+            runCatching { run.device.stop() }
+            run.worker.join(200)
+        }
+        return !run.worker.isAlive
+    }
+
+    private fun computeLevel(buffer: ByteArray, length: Int): Int {
+        if (length < 2) return 0
         var sum = 0.0
-        var i = 0
-        while (i + 1 < len) {
-            val s = (buf[i + 1].toInt() shl 8) or (buf[i].toInt() and 0xFF)
-            sum += s * s
-            i += 2
+        var index = 0
+        while (index + 1 < length) {
+            val sample = (buffer[index + 1].toInt() shl 8) or (buffer[index].toInt() and 0xff)
+            sum += sample * sample
+            index += 2
         }
-        val rms = kotlin.math.sqrt(sum / (len / 2.0))
-        return (rms / 32768.0 * 300).toInt().coerceIn(0, 100)
+        return (kotlin.math.sqrt(sum / (length / 2)) / 32768.0 * 300).toInt().coerceIn(0, 100)
     }
+}
+
+@SuppressLint("MissingPermission")
+private class AndroidCaptureDevice(sampleRate: Int, chunkBytes: Int) : AudioCaptureDevice {
+    private val recorder: AudioRecord
+
+    init {
+        val minimum = AudioRecord.getMinBufferSize(
+            sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+        )
+        check(minimum > 0) { "不支持的录音格式（code=$minimum）" }
+        recorder = AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION, sampleRate,
+            AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
+            maxOf(minimum, chunkBytes * 4),
+        )
+        if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+            recorder.release()
+            error("录音初始化失败")
+        }
+    }
+
+    override fun start() = recorder.startRecording()
+    override fun read(buffer: ByteArray, offset: Int, count: Int): Int = recorder.read(buffer, offset, count)
+    override fun stop() = recorder.stop()
+    override fun release() = recorder.release()
 }

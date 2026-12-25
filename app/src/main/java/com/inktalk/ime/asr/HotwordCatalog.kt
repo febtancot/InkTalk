@@ -372,7 +372,7 @@ object HotwordCatalog {
         return selected
     }
 
-    internal fun estimateTokens(value: String): Int {
+    fun estimateTokens(value: String): Int {
         var tokens = 0
         var latinRun = 0
         fun flushLatinRun() {

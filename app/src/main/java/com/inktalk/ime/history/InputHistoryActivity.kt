@@ -49,6 +49,8 @@ class InputHistoryActivity : Activity() {
 
     private var selectedDate: LocalDate = LocalDate.now()
     private var visibleEntries: List<InputHistoryEntry> = emptyList()
+    private var loadedDate: LocalDate? = null
+    private var organizationBusy = false
     private var loadGeneration = 0L
     private var organizationCall: Call? = null
     private var candidateCall: Call? = null
@@ -141,6 +143,9 @@ class InputHistoryActivity : Activity() {
     private fun loadSelectedDate() {
         val date = selectedDate
         val generation = ++loadGeneration
+        loadedDate = null
+        visibleEntries = emptyList()
+        organizeButton.isEnabled = false
         textDate.text = date.format(dateFormatter)
         io.execute {
             val entries = store.entriesForDate(date)
@@ -149,6 +154,8 @@ class InputHistoryActivity : Activity() {
             main.post {
                 if (generation != loadGeneration || date != selectedDate || isFinishing) return@post
                 visibleEntries = entries
+                loadedDate = date
+                organizeButton.isEnabled = !organizationBusy
                 render(entries, organization, candidates)
             }
         }
@@ -396,6 +403,7 @@ class InputHistoryActivity : Activity() {
 
     private fun organizeSelectedDate() {
         val date = selectedDate
+        if (loadedDate != date || organizationBusy) return
         val entries = visibleEntries
         if (entries.isEmpty()) {
             showStatus(getString(R.string.history_empty_cannot_organize), error = true)
@@ -407,6 +415,7 @@ class InputHistoryActivity : Activity() {
             return
         }
         val prompt = DailyOrganizationPromptBuilder.build(date, entries)
+        organizationBusy = true
         organizeButton.isEnabled = false
         showStatus(getString(R.string.history_organizing), error = false)
         organizationCall?.cancel()
@@ -416,7 +425,8 @@ class InputHistoryActivity : Activity() {
                 if (isFinishing || isDestroyed) return
                 val result = text.trim()
                 if (result.isEmpty()) {
-                    organizeButton.isEnabled = true
+                    organizationBusy = false
+                    organizeButton.isEnabled = loadedDate == selectedDate
                     showStatus(getString(R.string.history_organization_empty), error = true)
                     return
                 }
@@ -433,7 +443,8 @@ class InputHistoryActivity : Activity() {
             override fun onError(message: String) {
                 organizationCall = null
                 if (isFinishing || isDestroyed) return
-                organizeButton.isEnabled = true
+                organizationBusy = false
+                organizeButton.isEnabled = loadedDate == selectedDate
                 showStatus(message, error = true)
             }
         })
@@ -458,7 +469,8 @@ class InputHistoryActivity : Activity() {
                     )
                     main.post {
                         if (isFinishing || isDestroyed) return@post
-                        organizeButton.isEnabled = true
+                        organizationBusy = false
+                        organizeButton.isEnabled = loadedDate == selectedDate
                         showStatus(
                             if (candidates.isEmpty()) getString(R.string.history_organization_saved)
                             else getString(R.string.history_organization_saved_with_candidates, candidates.size),
@@ -472,7 +484,8 @@ class InputHistoryActivity : Activity() {
             override fun onError(message: String) {
                 candidateCall = null
                 if (isFinishing || isDestroyed) return
-                organizeButton.isEnabled = true
+                organizationBusy = false
+                organizeButton.isEnabled = loadedDate == selectedDate
                 showStatus(getString(R.string.history_organization_saved_candidate_failed), error = false)
                 loadSelectedDate()
             }

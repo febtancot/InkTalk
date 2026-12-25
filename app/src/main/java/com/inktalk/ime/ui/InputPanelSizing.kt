@@ -8,17 +8,21 @@ object InputPanelSizing {
     const val EXTREME_VOICE_HEIGHT_DP = 128f
     const val COMPACT_VOICE_HEIGHT_DP = 240f
     const val EXPANDED_INPUT_HEIGHT_DP = 340f
+    const val CLI_KEYBOARD_HEIGHT_DP = 400f
     private const val EXTREME_AI_ACTIONS_FALLBACK_WIDTH_DP = 192f
     private const val EXTREME_TOOLBAR_FIXED_WIDTH_DP = 254f
-    private const val EXTREME_WIDE_HINGE_GAP_DP = 8f
     private const val EXTREME_WIDE_SWAP_OFFSET_DP = 34f
 
     fun desiredHeightDp(
         expandedInput: Boolean,
         extremeHeightMode: Boolean = false,
         shortcutPageVisible: Boolean = false,
+        cliKeyboardActive: Boolean = false,
+        instructionModeActive: Boolean = false,
     ): Float = when {
+        cliKeyboardActive -> CLI_KEYBOARD_HEIGHT_DP
         expandedInput -> EXPANDED_INPUT_HEIGHT_DP
+        instructionModeActive -> COMPACT_VOICE_HEIGHT_DP
         extremeHeightMode && !shortcutPageVisible -> EXTREME_VOICE_HEIGHT_DP
         else -> COMPACT_VOICE_HEIGHT_DP
     }
@@ -33,10 +37,9 @@ object InputPanelSizing {
         return availableWidthPx >= aiActionsWidthPx + fixedToolbarWidthPx
     }
 
-    fun extremeWideToolbarWidthPx(availableWidthPx: Int, density: Float): Int {
-        val hingeGapPx = (EXTREME_WIDE_HINGE_GAP_DP * density).roundToInt()
-        return (availableWidthPx / 2 - hingeGapPx).coerceAtLeast(1)
-    }
+    /** Global toolbar remains full-width; only the lower one-handed controls are mirrored. */
+    fun extremeWideToolbarWidthPx(availableWidthPx: Int): Int =
+        availableWidthPx.coerceAtLeast(1)
 
     fun extremeWideControlTranslationPx(
         availableWidthPx: Int,

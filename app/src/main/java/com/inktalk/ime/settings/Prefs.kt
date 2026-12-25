@@ -1,10 +1,14 @@
 package com.inktalk.ime.settings
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import com.inktalk.ime.asr.EnglishRecognitionStrategy
 import com.inktalk.ime.asr.HotwordCatalog
 import com.inktalk.ime.asr.SpeechInputMode
+import com.inktalk.ime.cli.AgentCli
+import com.inktalk.ime.cli.AgentCliCatalog
+import com.inktalk.ime.cli.CliVoiceIntent
 import org.json.JSONObject
 import java.util.UUID
 
@@ -32,6 +36,14 @@ object Prefs {
     const val KEY_WIDE_IME_CONTENT_ON_RIGHT = "wide_ime_content_on_right"
     const val KEY_EXTREME_HEIGHT_MODE = "extreme_height_mode"
     const val KEY_ENABLE_FULL_KEYBOARD = "enable_full_keyboard"
+    const val KEY_ENABLE_RIME_PINYIN = "enable_rime_pinyin"
+    const val KEY_ENABLE_PINYIN_LEARNING = "enable_pinyin_learning"
+    const val KEY_CLI_ENABLED_AGENT_PACKS = "cli_enabled_agent_packs"
+    const val KEY_CLI_CUSTOM_HOTWORDS = "cli_custom_hotwords"
+    const val KEY_CLI_PRIORITY_HOTWORDS = "cli_priority_hotwords"
+    const val KEY_CLI_DEFAULT_AGENT = "cli_default_agent"
+    const val KEY_CLI_VOICE_INTENT = "cli_voice_intent"
+    const val KEY_CLI_ENABLE_ITN = "cli_enable_itn"
 
     const val KEY_AI_BASE_URL = "ai_base_url"
     const val KEY_AI_API_KEY = "ai_api_key"
@@ -177,6 +189,45 @@ object Prefs {
         priorityRaw = get(context, KEY_PRIORITY_HOTWORDS),
     )
 
+    fun cliCustomHotwords(context: Context): String =
+        HotwordCatalog.normalize(get(context, KEY_CLI_CUSTOM_HOTWORDS))
+
+    fun cliPriorityHotwords(context: Context): String =
+        HotwordCatalog.normalize(get(context, KEY_CLI_PRIORITY_HOTWORDS))
+
+    @SuppressLint("UseKtx")
+    fun putCliCustomHotwords(context: Context, raw: String): Int {
+        val custom = HotwordCatalog.parse(raw)
+        val activeKeys = custom.mapTo(HashSet()) { it.lowercase() }
+        val priority = HotwordCatalog.parse(cliPriorityHotwords(context))
+            .filter { it.lowercase() in activeKeys }
+        sp(context).edit()
+            .putString(KEY_CLI_CUSTOM_HOTWORDS, HotwordCatalog.serialize(custom))
+            .putString(KEY_CLI_PRIORITY_HOTWORDS, HotwordCatalog.serialize(priority))
+            .apply()
+        return custom.size
+    }
+
+    fun enabledCliAgents(context: Context): Set<AgentCli> {
+        val preferences = sp(context)
+        if (!preferences.contains(KEY_CLI_ENABLED_AGENT_PACKS)) {
+            return AgentCliCatalog.defaultEnabledAgents
+        }
+        val raw = preferences.getString(KEY_CLI_ENABLED_AGENT_PACKS, "").orEmpty()
+        return raw.split(',')
+            .map(String::trim)
+            .map { AgentCli.fromPreference(it) }
+            .filter { it != AgentCli.AUTO }
+            .toSet()
+    }
+
+    fun putEnabledCliAgents(context: Context, agents: Set<AgentCli>) {
+        val serialized = AgentCli.selectable
+            .filter { it in agents }
+            .joinToString(",", transform = AgentCli::preferenceValue)
+        put(context, KEY_CLI_ENABLED_AGENT_PACKS, serialized)
+    }
+
     /** 新版控制台只需 X-Api-Key；留空则回退旧版 App Key + Access Token。 */
     fun hasAsrCredentials(context: Context): Boolean =
         get(context, KEY_API_KEY).isNotBlank() ||
@@ -204,6 +255,23 @@ object Prefs {
         settings.put(KEY_ENABLE_ITN, getBool(context, KEY_ENABLE_ITN, true))
         settings.put(KEY_EXTREME_HEIGHT_MODE, getBool(context, KEY_EXTREME_HEIGHT_MODE, false))
         settings.put(KEY_ENABLE_FULL_KEYBOARD, getBool(context, KEY_ENABLE_FULL_KEYBOARD, false))
+        settings.put(KEY_ENABLE_RIME_PINYIN, getBool(context, KEY_ENABLE_RIME_PINYIN, false))
+        settings.put(
+            KEY_ENABLE_PINYIN_LEARNING,
+            getBool(context, KEY_ENABLE_PINYIN_LEARNING, true),
+        )
+        settings.put(
+            KEY_CLI_ENABLED_AGENT_PACKS,
+            enabledCliAgents(context).joinToString(",", transform = AgentCli::preferenceValue),
+        )
+        settings.put(KEY_CLI_CUSTOM_HOTWORDS, cliCustomHotwords(context))
+        settings.put(KEY_CLI_PRIORITY_HOTWORDS, cliPriorityHotwords(context))
+        settings.put(KEY_CLI_DEFAULT_AGENT, get(context, KEY_CLI_DEFAULT_AGENT, AgentCli.AUTO.preferenceValue))
+        settings.put(
+            KEY_CLI_VOICE_INTENT,
+            get(context, KEY_CLI_VOICE_INTENT, CliVoiceIntent.COMMAND.preferenceValue),
+        )
+        settings.put(KEY_CLI_ENABLE_ITN, getBool(context, KEY_CLI_ENABLE_ITN, true))
         settings.put(
             KEY_INPUT_MODE,
             get(context, KEY_INPUT_MODE, SpeechInputMode.CHINESE.preferenceValue),
@@ -281,6 +349,36 @@ object Prefs {
                 throw ImportException("英文识别方式无效")
             }
         }
+        stringValues[KEY_CLI_DEFAULT_AGENT]?.let { value ->
+            if (AgentCli.entries.none { it.preferenceValue == value }) {
+                throw ImportException("CLI 默认 Agent 无效")
+            }
+        }
+        stringValues[KEY_CLI_VOICE_INTENT]?.let { value ->
+            if (CliVoiceIntent.entries.none { it.preferenceValue == value }) {
+                throw ImportException("CLI 语音意图无效")
+            }
+        }
+        stringValues[KEY_CLI_ENABLED_AGENT_PACKS]?.let { value ->
+            val invalid = value.split(',')
+                .map(String::trim)
+                .filter(String::isNotEmpty)
+                .filter { candidate ->
+                    AgentCli.selectable.none { it.preferenceValue == candidate }
+                }
+            if (invalid.isNotEmpty()) throw ImportException("CLI Agent 热词包无效")
+        }
+        stringValues[KEY_CLI_CUSTOM_HOTWORDS]?.let { value ->
+            stringValues[KEY_CLI_CUSTOM_HOTWORDS] = HotwordCatalog.normalize(value)
+        }
+        stringValues[KEY_CLI_PRIORITY_HOTWORDS]?.let { value ->
+            val active = HotwordCatalog.parse(
+                stringValues[KEY_CLI_CUSTOM_HOTWORDS] ?: cliCustomHotwords(context),
+            ).mapTo(HashSet()) { it.lowercase() }
+            stringValues[KEY_CLI_PRIORITY_HOTWORDS] = HotwordCatalog.serialize(
+                HotwordCatalog.parse(value).filter { it.lowercase() in active },
+            )
+        }
 
         val importedCustom = when {
             KEY_CUSTOM_HOTWORDS in stringValues -> HotwordCatalog.customFromLegacyCombined(
@@ -329,6 +427,11 @@ object Prefs {
         KEY_AI_BASE_URL,
         KEY_AI_API_KEY,
         KEY_AI_MODEL,
+        KEY_CLI_ENABLED_AGENT_PACKS,
+        KEY_CLI_CUSTOM_HOTWORDS,
+        KEY_CLI_PRIORITY_HOTWORDS,
+        KEY_CLI_DEFAULT_AGENT,
+        KEY_CLI_VOICE_INTENT,
     )
 
     private val booleanKeys = listOf(
@@ -337,7 +440,10 @@ object Prefs {
         KEY_ENABLE_ITN,
         KEY_EXTREME_HEIGHT_MODE,
         KEY_ENABLE_FULL_KEYBOARD,
+        KEY_ENABLE_RIME_PINYIN,
+        KEY_ENABLE_PINYIN_LEARNING,
         KEY_AI_NO_THINKING,
         KEY_AI_REPLACE_ORIGINAL,
+        KEY_CLI_ENABLE_ITN,
     )
 }

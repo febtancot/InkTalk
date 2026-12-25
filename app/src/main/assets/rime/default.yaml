@@ -1,0 +1,10 @@
+# Rime default settings for InkTalk's optional offline pinyin engine.
+# This file is original InkTalk configuration released under the project MIT license.
+
+config_version: "1.0"
+
+schema_list:
+  - schema: inktalk_pinyin
+
+menu:
+  page_size: 12

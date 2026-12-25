@@ -1,0 +1,4 @@
+# InkTalk project code, MIT licensed.
+set(Boost_FOUND TRUE)
+list(TRANSFORM BOOST_INCLUDE_LIBRARIES PREPEND "Boost::" OUTPUT_VARIABLE Boost_LIBRARIES)
+

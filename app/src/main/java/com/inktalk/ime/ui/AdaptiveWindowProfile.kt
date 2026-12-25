@@ -3,6 +3,39 @@ package com.inktalk.ime.ui
 import kotlin.math.min
 import kotlin.math.roundToInt
 
+data class WideImePlacement(
+    val inputContentOnRight: Boolean,
+    val voiceControlsOnRight: Boolean,
+) {
+    /** The swap affordance sits against the gutter between the two wide-screen columns. */
+    val controlInnerEdgeAtStart: Boolean
+        get() = voiceControlsOnRight
+}
+
+/**
+ * 宽屏语音页的左右分配策略。
+ *
+ * 未启动辅助键盘时沿用已保存的内容区位置；启动数字键盘、全键盘或 CLI 键盘后，键盘占用
+ * 原语音控制区所在的一侧，语音控制区移动到另一侧。手写模式不触发此交换。
+ */
+object WideImePlacementPolicy {
+    fun resolve(
+        configuredContentOnRight: Boolean,
+        auxiliaryKeyboardActive: Boolean,
+    ): WideImePlacement {
+        val configuredVoiceControlsOnRight = !configuredContentOnRight
+        val inputContentOnRight = if (auxiliaryKeyboardActive) {
+            configuredVoiceControlsOnRight
+        } else {
+            configuredContentOnRight
+        }
+        return WideImePlacement(
+            inputContentOnRight = inputContentOnRight,
+            voiceControlsOnRight = !inputContentOnRight,
+        )
+    }
+}
+
 /**
  * 只依据当前窗口可用空间生成布局配置，不依赖设备型号或是否为折叠屏。
  */
@@ -44,6 +77,20 @@ data class AdaptiveWindowProfile(
         WidthClass.EXPANDED -> IME_CONTROL_EXPANDED_WIDTH_DP
     }
 
+    /** Medium windows keep auxiliary keyboards full-width so ten-key rows remain tappable. */
+    fun useSplitImeLayout(auxiliaryKeyboardActive: Boolean): Boolean =
+        isWide && (
+            !auxiliaryKeyboardActive || widthDp >= IME_AUXILIARY_SPLIT_MIN_WIDTH_DP
+            )
+
+    /** On expanded windows reserve more width for a QWERTY keyboard than for voice content. */
+    fun controlColumnWidthDp(auxiliaryKeyboardActive: Boolean): Int =
+        if (auxiliaryKeyboardActive) {
+            min(imeControlColumnWidthDp, IME_AUXILIARY_CONTROL_WIDTH_DP)
+        } else {
+            imeControlColumnWidthDp
+        }
+
     fun contentWidthPx(availableWidthPx: Int, density: Float, maxWidthDp: Int): Int {
         val maximum = (maxWidthDp * density).roundToInt()
         return min(availableWidthPx, maximum).coerceAtLeast(1)
@@ -56,6 +103,10 @@ data class AdaptiveWindowProfile(
         const val IME_SHORTCUT_MAX_WIDTH_DP = 840
         const val IME_CONTROL_MEDIUM_WIDTH_DP = 340
         const val IME_CONTROL_EXPANDED_WIDTH_DP = 380
+        const val IME_AUXILIARY_SPLIT_MIN_WIDTH_DP = 900
+        // 12dp start + 124dp mode pill + 8dp gap + 56dp centred microphone requires
+        // at least 344dp. This also leaves a 530dp QWERTY area inside the 900dp page.
+        const val IME_AUXILIARY_CONTROL_WIDTH_DP = 344
         const val APP_CONTENT_MAX_WIDTH_DP = 840
 
         fun fromPixels(widthPx: Int, heightPx: Int, density: Float): AdaptiveWindowProfile {

@@ -49,9 +49,21 @@
             android:theme="@style/Theme.InkTalk" />
 
         <activity
+            android:name=".settings.CliHotwordSettingsActivity"
+            android:exported="false"
+            android:label="@string/cli_hotwords_title"
+            android:theme="@style/Theme.InkTalk" />
+
+        <activity
             android:name=".settings.BackupSettingsActivity"
             android:exported="false"
             android:label="@string/backup_title"
+            android:theme="@style/Theme.InkTalk" />
+
+        <activity
+            android:name=".settings.ThirdPartyLicensesActivity"
+            android:exported="false"
+            android:label="@string/third_party_licenses_title"
             android:theme="@style/Theme.InkTalk" />
 
         <receiver

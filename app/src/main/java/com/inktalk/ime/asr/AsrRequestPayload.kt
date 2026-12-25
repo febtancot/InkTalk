@@ -12,8 +12,12 @@ object AsrRequestPayload {
         inputMode: SpeechInputMode,
         englishRecognitionStrategy: EnglishRecognitionStrategy,
         usesLanguageSpecificEndpoint: Boolean,
+        options: AsrRequestOptions = AsrDomainProfileResolver.resolve(
+            context,
+            AsrDomainProfile.General,
+        ),
     ): String {
-        val hotwords = Prefs.requestHotwords(context)
+        val hotwords = options.hotwords
         val appVersion = try {
             context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "unknown"
         } catch (_: Exception) {
@@ -38,10 +42,10 @@ object AsrRequestPayload {
         root.put("audio", audio)
 
         val request = JSONObject()
-            .put("enable_punc", Prefs.getBool(context, Prefs.KEY_ENABLE_PUNC, true))
+            .put("enable_punc", options.enablePunctuation)
             .put("model_name", "bigmodel")
-            .put("enable_itn", Prefs.getBool(context, Prefs.KEY_ENABLE_ITN, true))
-            .put("enable_ddc", Prefs.getBool(context, Prefs.KEY_ENABLE_DDC, false))
+            .put("enable_itn", options.enableInverseTextNormalization)
+            .put("enable_ddc", options.enableDisfluencyDetection)
             .put("show_utterances", true)
             .put("result_type", "single")
             .put("end_window_size", 800)

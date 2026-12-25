@@ -1,4 +1,6 @@
 .gradle/
+.kotlin/
+.cxx/
 build/
 */build/
 local.properties

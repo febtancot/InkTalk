@@ -1,18 +1,19 @@
 # InkTalk API 配置与获取指南
 
-- 适用版本：InkTalk 0.2.0
-- 更新日期：2026 年 8 月 19 日
+- 适用版本：InkTalk 0.5.8
+- 更新日期：2026 年 9 月 7 日
 - 适用对象：需要配置语音识别、AI 文本处理或手写识别的使用者与维护人员
 
 ## 需要配置哪些服务
 
-InkTalk 使用的外部能力分为三类：
+InkTalk 使用的外部能力分为三类；全键盘拼音候选随 APK 提供，不需要额外服务：
 
 | 能力 | 是否必需 | 服务 | 需要填写的内容 |
 | --- | --- | --- | --- |
 | 语音输入 | 必需 | 火山引擎豆包流式语音识别 | API Key，或旧版 App ID 与 Access Token；资源 ID |
 | 总结、翻译、整理、自由语音指令 | 可选 | 任意兼容 OpenAI Chat Completions 的模型服务 | Base URL、API Key、模型 ID |
 | 中文和英文手写识别 | 可选 | Google ML Kit Digital Ink Recognition | 不需要 API Key；首次使用时下载语言模型 |
+| 全键盘中文拼音候选 | 可选 | 随 APK 提供的本地拼音词典 | 不需要 API Key，也不需要额外下载 |
 
 语音识别和 AI 文本处理使用不同的服务与凭据。火山引擎豆包语音 API Key、火山方舟 API Key、阿里云百炼 API Key、OpenAI API Key 和 DeepSeek API Key 不能互相替代。
 
@@ -273,3 +274,7 @@ InkTalk 将凭据保存到应用私有的 SharedPreferences，但「配置导出
 - Android 输入法授权码、短信验证码或手机解锁密码。
 
 InkTalk 不会要求上传这些信息。设置页只需要对应服务商正式创建的 API Key、旧版语音凭据和模型配置。
+
+## 0.5.8 配置与写入保护
+
+AI Base URL 必须包含有效协议和主机名，不附加 `/chat/completions`、查询参数或片段。无效配置通过错误提示返回。普通 AI 操作在输入框、光标或模式变化后取消旧请求，无法验证编辑器快照时拒绝写入。

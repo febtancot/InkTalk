@@ -26,6 +26,7 @@ class FullKeyboardLayoutTest {
         assertTrue(chinese.any { it.action == FullKeyboardAction.SwitchPage })
         assertTrue(chinese.any { it.action == FullKeyboardAction.Space })
         assertTrue(chinese.any { it.action == FullKeyboardAction.Delete })
+        assertTrue(chinese.any { it.action == FullKeyboardAction.ReturnToVoice })
         assertTrue(englishUppercase.any {
             it.action == FullKeyboardAction.Character("Q")
         })
@@ -47,6 +48,7 @@ class FullKeyboardLayoutTest {
         })
         assertTrue(keys.any { it.action == FullKeyboardAction.SwitchPage })
         assertTrue(keys.any { it.action == FullKeyboardAction.Enter })
+        assertTrue(keys.any { it.action == FullKeyboardAction.ReturnToVoice })
     }
 
     private fun characterValues(keys: List<FullKeyboardKey>): List<String> = keys.mapNotNull {

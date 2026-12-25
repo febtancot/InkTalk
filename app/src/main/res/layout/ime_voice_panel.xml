@@ -32,11 +32,36 @@
                 android:paddingStart="8dp"
                 android:paddingEnd="4dp">
                 <TextView
+                    android:id="@+id/btnCliMode"
+                    style="@style/ActionChipButton"
+                    android:text="@string/cli_mode"
+                    android:drawableStart="@drawable/ic_tabler_terminal_2_24"
+                    android:contentDescription="@string/a11y_enable_cli_mode"
+                    tools:ignore="UseCompatTextViewDrawableXml" />
+                <TextView
+                    android:id="@+id/btnCliAgent"
+                    style="@style/ActionChipButton"
+                    android:text="@string/cli_agent_auto"
+                    android:visibility="gone"
+                    android:contentDescription="@string/a11y_cli_agent" />
+                <TextView
+                    android:id="@+id/btnCliVoiceIntent"
+                    style="@style/ActionChipButton"
+                    android:text="@string/cli_voice_command"
+                    android:visibility="gone"
+                    android:contentDescription="@string/a11y_cli_voice_intent" />
+                <TextView
                     android:id="@+id/btnSummarize"
                     style="@style/ActionChipButton"
                     android:text="@string/ai_summarize"
                     android:drawableStart="@drawable/ic_material_auto_awesome_18"
                     android:contentDescription="@string/a11y_summarize" />
+                <TextView
+                    android:id="@+id/btnAiMore"
+                    style="@style/ActionChipButton"
+                    android:text="@string/ai_more"
+                    android:visibility="gone"
+                    android:contentDescription="@string/a11y_ai_more" />
                 <TextView
                     android:id="@+id/btnTranslate"
                     style="@style/ActionChipButton"
@@ -63,7 +88,7 @@
             <ImageButton
                 android:id="@+id/btnCmd"
                 style="@style/ToolbarIconButton"
-                android:src="@drawable/ic_tabler_terminal_2_24"
+                android:src="@drawable/ic_tabler_command_24"
                 android:contentDescription="@string/a11y_shortcuts" />
             <ImageButton
                 android:id="@+id/btnDelete"
@@ -267,6 +292,12 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:visibility="gone" />
+
+                <com.inktalk.ime.ui.CliKeyboardView
+                    android:id="@+id/cliKeyboardPanel"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:visibility="gone" />
             </FrameLayout>
 
             <TextView
@@ -373,6 +404,13 @@
                         style="@style/InstructionPrimaryAction"
                         android:text="@string/instruction_apply" />
                 </LinearLayout>
+
+                <com.inktalk.ime.ui.CliVoiceControlsView
+                    android:id="@+id/cliVoiceControls"
+                    android:layout_width="match_parent"
+                    android:layout_height="64dp"
+                    android:layout_gravity="center"
+                    android:visibility="gone" />
 
                 <ImageButton
                     android:id="@+id/btnExtremeSideSwap"
